@@ -136,7 +136,7 @@ async def help_cmd(message: Message):
         "2. Ночью все решают примеры. Мафия, доктор и шериф делают ход.\n"
         "3. Днём обсуждаете вслух и голосуете в боте.\n"
         "4. Голосование открытое: все видят, кто за кого проголосовал.\n"
-        "5. Роль игрока не раскрывается до конца игры.\n"
+        "5. После выбытия и в финале роли игроков раскрываются.\n"
         "6. Пропустил примеры или голосование — предупреждение. Два — выгон.\n\n"
         "/players — список живых и выбывших\n"
         "/bots [число] — добавить ботов в лобби (только хост)\n"
@@ -208,7 +208,13 @@ async def leave_cmd(message: Message):
         await message.answer("Ты не в игре.")
         return
     if game.phase != LOBBY:
-        await message.answer("Игра уже идёт, выйти нельзя. Можно только дождаться конца.")
+        player = game.player(message.from_user.id)
+        if not player or not player.alive:
+            await message.answer("Ты уже не участвуешь в игре.")
+            return
+        await game.kill_player(player)
+        save(game)
+        await message.answer("Ты вышел из действующей игры.")
         return
     if message.from_user.id == game.host_id:
         await message.answer("Ты хост. Отменить игру: /cancel")
@@ -334,6 +340,20 @@ async def start_pressed(cb: CallbackQuery):
         return
     save(game)
     await cb.answer("Игра началась!")
+
+
+@dp.callback_query(F.data.startswith("skipdiscussion:"))
+async def skip_discussion_pressed(cb: CallbackQuery):
+    game = game_from_callback(cb.data)
+    if not game:
+        await cb.answer("Игра не найдена", show_alert=True)
+        return
+    error = await game.skip_discussion(cb.from_user.id)
+    if error:
+        await cb.answer(error, show_alert=True)
+        return
+    save(game)
+    await cb.answer("Обсуждение пропущено")
 
 
 @dp.callback_query(F.data.startswith("confirm:"))

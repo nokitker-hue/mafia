@@ -526,7 +526,7 @@ class Game:
             victim = self.players[target]
             await self.send_many(
                 self.all_players(),
-                f"🌅 Утро {self.day}. Погиб: {victim.name}. Роль не раскрывается.",
+                f"🌅 Утро {self.day}. Погиб: {victim.name}. Роль: {ROLE_NAMES[victim.role]}.",
             )
             await self.kill_player(victim)
             if self.phase == END:
@@ -549,6 +549,9 @@ class Game:
         self.phase = DISCUSSION
 
         seconds = self.durations["discussion"]
+        skip_kb = Keyboard(inline_keyboard=[
+            [Button(text="⏭ Пропустить обсуждение", callback_data=f"skipdiscussion:{self.code}")],
+        ])
         if self.has_bots:
             await self.send_many(
                 self.alive_humans,
@@ -560,8 +563,18 @@ class Game:
                 f"☀️ День {self.day}. Обсуждайте вслух.\n"
                 f"Через {seconds} секунд начнётся голосование.",
             )
+        await self.send(self.host_id, "Хост может начать голосование раньше времени:", skip_kb)
         self.start_timer(seconds, self.start_vote)
         self._save_state()
+
+    async def skip_discussion(self, user_id: int) -> str | None:
+        """Хост может закончить обсуждение раньше таймера."""
+        if user_id != self.host_id:
+            return "Пропустить обсуждение может только хост."
+        if self.phase != DISCUSSION:
+            return "Сейчас нет этапа обсуждения."
+        await self.start_vote()
+        return None
 
     async def start_vote(self):
         if self.phase != DISCUSSION:
@@ -640,7 +653,7 @@ class Game:
                 kicked = self.players[leaders[0]]
 
         if kicked:
-            text += f"\nИзгнан: {kicked.name}. Роль не раскрывается."
+            text += f"\nИзгнан: {kicked.name}. Роль: {ROLE_NAMES[kicked.role]}."
         else:
             text += "\nНичья — никого не изгнали."
 
@@ -657,7 +670,10 @@ class Game:
 
     async def kill_player(self, p: Player):
         p.alive = False
-        await self.send(p.user_id, "💀 Ты выбыл. Дальше только наблюдаешь — молча.")
+        await self.send(
+            p.user_id,
+            f"💀 Ты выбыл. Твоя роль: {ROLE_NAMES[p.role]}. Дальше только наблюдаешь — молча.",
+        )
 
         if p.user_id == self.don_id:
             # корона переходит следующему живому мафии по порядку вступления
@@ -681,7 +697,7 @@ class Game:
         if p.warnings >= 2:
             await self.send_many(
                 self.all_players(),
-                f"⚠️ {p.name} выгнан из игры (2 предупреждения). Роль не раскрывается.",
+                f"⚠️ {p.name} выгнан из игры (2 предупреждения). Роль: {ROLE_NAMES[p.role]}.",
             )
             await self.kill_player(p)
         else:
