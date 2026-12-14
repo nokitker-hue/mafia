@@ -8,6 +8,7 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (
     CallbackQuery,
+    BotCommand,
     InlineKeyboardButton as Button,
     InlineKeyboardMarkup as Keyboard,
     Message,
@@ -433,8 +434,25 @@ async def on_text(message: Message):
 
 # ---------- запуск ----------
 
+async def setup_commands():
+    """Команды, которые Telegram показывает в выплывающем меню бота."""
+    await bot.set_my_commands([
+        BotCommand(command="start", description="Открыть главное меню"),
+        BotCommand(command="newgame", description="Создать игру"),
+        BotCommand(command="join", description="Войти по коду"),
+        BotCommand(command="players", description="Показать игроков"),
+        BotCommand(command="bots", description="Добавить ботов (хост)"),
+        BotCommand(command="myrole", description="Показать мою роль"),
+        BotCommand(command="leave", description="Выйти из игры"),
+        BotCommand(command="cancel", description="Отменить игру (хост)"),
+        BotCommand(command="demo", description="Играть одному с ботами"),
+        BotCommand(command="checks", description="Проверки шерифа"),
+        BotCommand(command="help", description="Правила игры"),
+    ])
+
 async def main():
     print("Бот запущен. Остановка — Ctrl+C")
+    await setup_commands()
     await restore_games()
     await dp.start_polling(bot)
 
