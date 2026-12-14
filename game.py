@@ -163,10 +163,29 @@ class Game:
     def add_bot(self, name: str) -> Player:
         """Бот занимает место игрока. Отрицательный id — чтобы не путать с людьми."""
         user_id = -(len(self.players) + 1)
+        while user_id in self.players:
+            user_id -= 1
         p = Player(user_id=user_id, name=name, is_bot=True, confirmed=True)
         self.players[user_id] = p
         self.order.append(user_id)
         return p
+
+    def add_bots(self, count: int) -> str | None:
+        """Добавить случайных ботов в обычное лобби."""
+        if self.phase != LOBBY:
+            return "Игра уже началась."
+        if count < 1:
+            return "Укажи положительное число ботов."
+        if len(self.players) + count > config.MAX_PLAYERS:
+            free = config.MAX_PLAYERS - len(self.players)
+            return f"Можно добавить максимум {free} ботов."
+        used_names = {p.name for p in self.players.values()}
+        names = [name for name in BOT_NAMES if name not in used_names]
+        if len(names) < count:
+            return "Не хватило имён для такого количества ботов."
+        for name in random.sample(names, count):
+            self.add_bot(name)
+        return None
 
     @property
     def has_bots(self) -> bool:
@@ -223,7 +242,8 @@ class Game:
         return (
             f"🎭 Лобби {self.code}\n"
             f"Игроки ({len(self.players)}/{config.MAX_PLAYERS}): {names}\n"
-            f"Минимум игроков: {config.MIN_PLAYERS}"
+            f"Минимум игроков: {config.MIN_PLAYERS}\n"
+            f"Ботов: {self.bots_count}"
         )
 
     def lobby_kb(self) -> Keyboard:

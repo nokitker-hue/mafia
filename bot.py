@@ -122,6 +122,7 @@ async def start(message: Message):
         "/demo — играть одному с ботами\n"
         "/newgame — создать игру для друзей\n"
         "/join КОД — войти в игру\n"
+        "/bots [число] — добавить ботов в лобби (хост)\n"
         "/myrole — моя роль\n"
         "/help — правила",
     )
@@ -138,10 +139,46 @@ async def help_cmd(message: Message):
         "5. Роль игрока не раскрывается до конца игры.\n"
         "6. Пропустил примеры или голосование — предупреждение. Два — выгон.\n\n"
         "/players — список живых и выбывших\n"
+        "/bots [число] — добавить ботов в лобби (только хост)\n"
         "/leave — выйти из лобби\n"
         "/cancel — отменить игру (только хост)\n"
         "/checks — проверки шерифа",
     )
+
+
+@dp.message(Command("bots"))
+async def bots_cmd(message: Message, command: CommandObject):
+    """Хост может добрать ботов до минимального состава или указать число."""
+    game = find_game(message.from_user.id)
+    if not game:
+        await message.answer("Сначала создай игру: /newgame")
+        return
+    if message.from_user.id != game.host_id:
+        await message.answer("Добавлять ботов может только хост.")
+        return
+    if game.phase != LOBBY:
+        await message.answer("Ботов можно добавлять только в лобби.")
+        return
+
+    raw_count = (command.args or "").strip()
+    if raw_count:
+        if not raw_count.isdigit():
+            await message.answer("Пример: /bots 2")
+            return
+        count = int(raw_count)
+    else:
+        count = max(0, config.MIN_PLAYERS - len(game.players))
+        if count == 0:
+            await message.answer("Игроков уже достаточно. Если нужны ещё боты, укажи число: /bots 1")
+            return
+
+    error = game.add_bots(count)
+    if error:
+        await message.answer(error)
+        return
+    save(game)
+    await message.answer(f"✅ Добавил ботов: {count}.")
+    await game.refresh_lobby()
 
 
 @dp.message(Command("myrole"))
