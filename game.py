@@ -145,12 +145,16 @@ class Game:
         if message:
             self.status_message_ids[user_id] = message.message_id
 
-    async def send_night_gif(self):
+    async def send_night_image(self):
         for p in self.alive_humans:
             try:
-                await self.bot.send_animation(p.user_id, config.NIGHT_GIF_URL, caption="🌙 Спокойной ночи!")
+                await self.bot.send_photo(
+                    p.user_id,
+                    config.NIGHT_IMAGE_URL,
+                    caption="🌙 Спокойной ночи! Ночь начинается.",
+                )
             except Exception as e:
-                print(f"Не смог отправить GIF игроку {p.user_id}: {e}")
+                print(f"Не смог отправить картинку ночи игроку {p.user_id}: {e}")
 
     async def send_many(self, players: list[Player], text: str, kb: Keyboard | None = None):
         for p in players:
@@ -420,7 +424,7 @@ class Game:
             p.mafia_vote = 0
             p.vote = 0
 
-        await self.send_night_gif()
+        await self.send_night_image()
 
         for p in self.alive:
             lines = "\n".join(f"{i}. {t[0]}" for i, t in enumerate(p.tasks, 1))
