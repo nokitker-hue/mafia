@@ -85,6 +85,7 @@ class Game:
         self.timer = None
         self.version = 0                    # защита от устаревших таймеров
         self.bot_speed = 1.0                # множитель пауз ботов (0 — мгновенно, для тестов)
+        self.status_message_ids: dict[int, int] = {}
 
         # длительности фаз (в демо-игре их можно сократить)
         self.durations = {
@@ -117,11 +118,39 @@ class Game:
     async def send(self, user_id: int, text: str, kb: Keyboard | None = None):
         p = self.players.get(user_id)
         if p and p.is_bot:
-            return                      # ботам в Telegram писать некуда
+            return None                 # ботам в Telegram писать некуда
         try:
-            await self.bot.send_message(user_id, text, reply_markup=kb)
+            return await self.bot.send_message(user_id, text, reply_markup=kb)
         except Exception as e:
             print(f"Не смог отправить {user_id}: {e}")
+            return None
+
+    async def send_status(self, user_id: int, text: str, kb: Keyboard | None = None):
+        """Обновить последнее статусное сообщение игрока или создать его."""
+        if user_id < 0:
+            return
+        message_id = self.status_message_ids.get(user_id)
+        if message_id:
+            try:
+                await self.bot.edit_message_text(
+                    chat_id=user_id,
+                    message_id=message_id,
+                    text=text,
+                    reply_markup=kb,
+                )
+                return
+            except Exception:
+                pass
+        message = await self.send(user_id, text, kb)
+        if message:
+            self.status_message_ids[user_id] = message.message_id
+
+    async def send_night_gif(self):
+        for p in self.alive_humans:
+            try:
+                await self.bot.send_animation(p.user_id, config.NIGHT_GIF_URL, caption="🌙 Спокойной ночи!")
+            except Exception as e:
+                print(f"Не смог отправить GIF игроку {p.user_id}: {e}")
 
     async def send_many(self, players: list[Player], text: str, kb: Keyboard | None = None):
         for p in players:
@@ -296,6 +325,7 @@ class Game:
             if p.is_bot:
                 p.confirmed = True
 
+        await self.send(self.host_id, "Хост может не ждать подтверждений:", self.skip_roles_kb())
         self.start_timer(self.durations["confirm"], self.start_night)
         return None
 
@@ -303,6 +333,19 @@ class Game:
         return Keyboard(inline_keyboard=[
             [Button(text="✅ Понял", callback_data=f"confirm:{self.code}")],
         ])
+
+    def skip_roles_kb(self) -> Keyboard:
+        return Keyboard(inline_keyboard=[
+            [Button(text="⏭ Не ждать подтверждений", callback_data=f"skiproles:{self.code}")],
+        ])
+
+    async def skip_roles(self, user_id: int) -> str | None:
+        if user_id != self.host_id:
+            return "Пропустить подтверждения может только хост."
+        if self.phase != ROLES:
+            return "Сейчас нет этапа подтверждения ролей."
+        await self.start_night()
+        return None
 
     async def confirm(self, user_id: int):
         p = self.player(user_id)
@@ -376,6 +419,8 @@ class Game:
             p.acted = False
             p.mafia_vote = 0
             p.vote = 0
+
+        await self.send_night_gif()
 
         for p in self.alive:
             lines = "\n".join(f"{i}. {t[0]}" for i, t in enumerate(p.tasks, 1))
@@ -553,16 +598,11 @@ class Game:
             [Button(text="⏭ Пропустить обсуждение", callback_data=f"skipdiscussion:{self.code}")],
         ])
         if self.has_bots:
-            await self.send_many(
-                self.alive_humans,
-                f"☀️ День {self.day}. Боты совещаются между собой.",
-            )
+            for p in self.alive_humans:
+                await self.send_status(p.user_id, f"☀️ День {self.day}. Боты совещаются между собой.")
         else:
-            await self.send_many(
-                self.alive,
-                f"☀️ День {self.day}. Обсуждайте вслух.\n"
-                f"Через {seconds} секунд начнётся голосование.",
-            )
+            for p in self.alive_humans:
+                await self.send_status(p.user_id, f"☀️ День {self.day}. Обсуждайте вслух.\nЧерез {seconds} секунд начнётся голосование.")
         await self.send(self.host_id, "Хост может начать голосование раньше времени:", skip_kb)
         self.start_timer(seconds, self.start_vote)
         self._save_state()
@@ -585,7 +625,8 @@ class Game:
             await self.send(p.user_id, "🗳 Голосуй:", self.vote_kb(p.user_id))
 
         seconds = self.durations["vote"]
-        await self.send_many(self.alive_humans, f"🗳 Голосование — {seconds} секунд.")
+        for p in self.alive_humans:
+            await self.send_status(p.user_id, f"🗳 Голосование — {seconds} секунд.")
         self.start_timer(seconds, self.finish_vote)
 
         if self.has_bots:

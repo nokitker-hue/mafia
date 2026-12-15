@@ -7,6 +7,11 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 DB_PATH = os.getenv("DB_PATH", "data/mafia.sqlite3")
+ADMIN_CODE = os.getenv("ADMIN_CODE", "ZZZZ")
+NIGHT_GIF_URL = os.getenv(
+    "NIGHT_GIF_URL",
+    "https://media.giphy.com/media/3o7bu3XilJ5BOiSGic/giphy.gif",
+)
 
 MIN_PLAYERS = 5      # меньше — не начинаем
 MAX_PLAYERS = 15     # больше — не пускаем в лобби

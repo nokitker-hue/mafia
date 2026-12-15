@@ -47,6 +47,7 @@ class Storage:
                 for p in game.players.values()
             ],
             "order": game.order,
+            "status_message_ids": game.status_message_ids,
         }
         self.db.execute(
             "INSERT OR REPLACE INTO games(code, data) VALUES (?, ?)",
@@ -72,6 +73,9 @@ class Storage:
             game.night_saved = data["night_saved"]
             game.durations.update(data.get("durations", {}))
             game.order = data["order"]
+            game.status_message_ids = {
+                int(k): v for k, v in data.get("status_message_ids", {}).items()
+            }
             for item in data["players"]:
                 player = Player(
                     user_id=item["user_id"],

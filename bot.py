@@ -24,6 +24,7 @@ if not config.BOT_TOKEN:
 bot = Bot(config.BOT_TOKEN)
 dp = Dispatcher()
 games: dict[str, Game] = {}  # код игры -> игра
+admin_users: set[int] = set()
 storage = Storage(config.DB_PATH)
 
 
@@ -75,6 +76,10 @@ def game_from_callback(data: str) -> Game | None:
 
 
 async def join(message: Message, code: str):
+    if code == config.ADMIN_CODE:
+        admin_users.add(message.from_user.id)
+        await message.answer("✅ Админ-доступ включён. Используй /admin")
+        return
     game = games.get(code)
     if not game:
         await message.answer("Игра с таким кодом не найдена.")
@@ -200,6 +205,24 @@ async def players_cmd(message: Message):
         await message.answer("Ты не в игре.")
     else:
         await message.answer(game.players_text())
+
+
+@dp.message(Command("admin"))
+async def admin_cmd(message: Message):
+    if message.from_user.id not in admin_users:
+        await message.answer("Нет доступа. Введи специальный код командой /join КОД.")
+        return
+    if not games:
+        await message.answer("📊 Активных игр нет.")
+        return
+    lines = ["📊 Админ-панель", ""]
+    for game in games.values():
+        lines.append(f"🎭 {game.code}: {game.phase}, день {game.day}, игроков {len(game.players)}")
+        for p in game.players.values():
+            role = p.role or "роль ещё не выдана"
+            state = "жив" if p.alive else "выбыл"
+            lines.append(f"• {p.name}: {role}, {state}, предупреждений {p.warnings}")
+    await message.answer("\n".join(lines))
 
 
 @dp.message(Command("leave"))
@@ -343,6 +366,20 @@ async def start_pressed(cb: CallbackQuery):
     await cb.answer("Игра началась!")
 
 
+@dp.callback_query(F.data.startswith("skiproles:"))
+async def skip_roles_pressed(cb: CallbackQuery):
+    game = game_from_callback(cb.data)
+    if not game:
+        await cb.answer("Игра не найдена", show_alert=True)
+        return
+    error = await game.skip_roles(cb.from_user.id)
+    if error:
+        await cb.answer(error, show_alert=True)
+        return
+    save(game)
+    await cb.answer("Подтверждения пропущены")
+
+
 @dp.callback_query(F.data.startswith("skipdiscussion:"))
 async def skip_discussion_pressed(cb: CallbackQuery):
     game = game_from_callback(cb.data)
@@ -448,6 +485,7 @@ async def setup_commands():
         BotCommand(command="demo", description="Играть одному с ботами"),
         BotCommand(command="checks", description="Проверки шерифа"),
         BotCommand(command="help", description="Правила игры"),
+        BotCommand(command="admin", description="Статистика администратора"),
     ])
 
 async def main():
